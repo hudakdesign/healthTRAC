@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 
+import jsonschema
 import pandas as pd
 import requests
 
@@ -85,13 +86,20 @@ class SensorSubsystem:
             # and return early
             return None
 
-        except (requests.exceptions.RequestException) as inst:
+        except requests.exceptions.RequestException as inst:
             print(inst)
             return None
-        
+
         # if the response came though then
         self.is_connected = True
         return response.json()
+
+    def _validate_response(self, response, schema) -> bool:
+        try:
+            jsonschema.validate(instance=response, schema=schema)
+            return True
+        except jsonschema.ValidationError:
+            return False
 
     def _process_response(self, response) -> pd.DataFrame:
         """Loads response into a dataframe and returns it"""
@@ -198,6 +206,9 @@ class SensorSubsystem:
 
         if not response:
             return
+
+        # TODO: Add validation step for incoming data
+        # self._validate_response(response)
 
         poll_df = self._process_response(response)
 
