@@ -8,6 +8,7 @@
 
 """Script for simultaneously collecting data from FSR and force gauge"""
 
+import argparse
 import csv
 import glob
 import json
@@ -121,6 +122,14 @@ class ForceSensitiveResistor:
 
 
 if __name__ == "__main__":
+    # check for flag indicating lab tester
+    parser = argparse.ArgumentParser(
+        prog="FSR Calibrator",
+        description="Calibration script for Force Sensitive Resistor subsystem",
+    )
+    parser.add_argument("-l", "--lab", action="store_true")
+    args = parser.parse_args()
+
     print("FSR Calibration Utility")
 
     # check operating system
@@ -140,15 +149,16 @@ if __name__ == "__main__":
     subprocess.call(["mkdir", "-p", "data/calibration/"])
 
     # set up the first matching device as a force gauge
-    try:
-        if sys.platform == "darwin":
-            device_port = glob.glob("/dev/tty.usbserial*")[0]
-        else:
-            device_port = glob.glob("/dev/ttyUSB*")[0]
-    except IndexError:
-        print("Force gauge not detected.")
-        sys.exit()
-    gauge = ForceGauge(device_port)
+    if not args.lab:
+        try:
+            if sys.platform == "darwin":
+                device_port = glob.glob("/dev/tty.usbserial*")[0]
+            else:
+                device_port = glob.glob("/dev/ttyUSB*")[0]
+        except IndexError:
+            print("Force gauge not detected.")
+            sys.exit()
+        gauge = ForceGauge(device_port)
 
     # set up the first matching device as an fsr
     try:
@@ -162,12 +172,14 @@ if __name__ == "__main__":
     fsr = ForceSensitiveResistor(device_port)
 
     # print out readings from each device to validate they are connected
-    gauge_reading, gauge_units, gauge_response_time_ms = gauge.get_reading()
-    print("-" * NUM_SEPARATOR_DASHES)
-    print("Force Gauge")
-    print(f"Reading      : {gauge_reading} {gauge_units}")
-    print(f"Response time: {gauge_response_time_ms:.3f} ms")
-    print("-" * NUM_SEPARATOR_DASHES)
+    # only read out when not in lab environment
+    if not args.lab:
+        gauge_reading, gauge_units, gauge_response_time_ms = gauge.get_reading()
+        print("-" * NUM_SEPARATOR_DASHES)
+        print("Force Gauge")
+        print(f"Reading      : {gauge_reading} {gauge_units}")
+        print(f"Response time: {gauge_response_time_ms:.3f} ms")
+        print("-" * NUM_SEPARATOR_DASHES)
 
     fsr_readings, fsr_response_time_ms = fsr.get_readings()
     print("-" * NUM_SEPARATOR_DASHES)
@@ -176,8 +188,6 @@ if __name__ == "__main__":
     print(f"Response time: {fsr_response_time_ms:.3f} ms")
     print("-" * NUM_SEPARATOR_DASHES)
 
-    # TODO: Prompt user for which fsr to calibrate and how long
-    # for now just select fsr0
     valid_selection = False
     while not valid_selection:
         fsr_selection = input("Enter the FSR to calibrate: ")
@@ -192,36 +202,45 @@ if __name__ == "__main__":
         else:
             print("Please enter the number on the FSR to calibrate")
 
-    input(
-        "Make sure the gauge is set to newtons\nand press enter to start calibration:"
-    )
-    if gauge.get_reading()[1] != "N":
-        raise Exception("Gauge not set to `N`")
+    # only prompt when not in lab environment
+    if not args.lab:
+        input(
+            "Make sure the gauge is set to newtons\nand press enter to start calibration:"
+        )
+        if gauge.get_reading()[1] != "N":
+            raise Exception("Gauge not set to `N`")
 
     # tell user that calibration will start soon
     print("Calibration starting in 5 seconds!")
     time.sleep(5)
 
     # write force gauge and fsr readings to csv to allow calculation of curve
+    # or exclude force gauge readings if in a lab environment
     calibration_file_path = f"data/calibration/fsr{fsr_selection}_{time.time_ns()}.csv"
     with open(calibration_file_path, "w") as f:
         # take the start time so we can limit how long calibration runs
         start_time = time.time()
 
         # write the header for the csv file
+        # different header when in lab environment
         writer = csv.writer(f)
-        writer.writerow(["seconds", "adc", "newtons"])
+        if not args.lab:
+            writer.writerow(["seconds", "adc", "newtons"])
+        else:
+            writer.writerow(["seconds", "adc"])
 
         # initialized and used to keep track of if the gauge has updated
         prev_gauge_value = 0
 
         while time.time() - start_time < CALIBRATION_TIME:
             # get the force gauge reading and fsr value
-            gauge_reading = gauge.get_reading()
-            # raise an exception if the user changes the units while measuring
-            if gauge_reading[1] != "N":
-                raise Exception("Gauge not set to `N`")
-            newtons = gauge_reading[0]
+            # only use force gauge when not in lab environment
+            if not args.lab:
+                gauge_reading = gauge.get_reading()
+                # raise an exception if the user changes the units while measuring
+                if gauge_reading[1] != "N":
+                    raise Exception("Gauge not set to `N`")
+                newtons = gauge_reading[0]
             adc = fsr.get_readings()[0][fsr_selection]
 
             seconds = time.time() - start_time
@@ -232,17 +251,22 @@ if __name__ == "__main__":
             # print them out
             print("-" * NUM_SEPARATOR_DASHES)
             print("Sensor Readings")
-            print(f"Gauge   : {newtons:.3f}")
+            if not args.lab:
+                print(f"Gauge   : {newtons:.3f}")
             print(f"FSR     : {adc}")
             print(f"Progress: {seconds:.0f}/{CALIBRATION_TIME}s")
             print("-" * NUM_SEPARATOR_DASHES)
 
             # write it to the csv file
             # only if the gauge reading has updated
-            if gauge_reading[0] != prev_gauge_value:
-                writer.writerow([seconds, adc, newtons])
+            # only record gauge readings outside of lab setting
+            if not args.lab:
+                if gauge_reading[0] != prev_gauge_value:
+                    writer.writerow([seconds, adc, newtons])
+                # set previous to the current value
+                prev_gauge_value = gauge_reading[0]
+            else:
+                writer.writerow([seconds, adc])
 
-            # set previous to the current value
-            prev_gauge_value = gauge_reading[0]
     print(f"Calibration data written to `{calibration_file_path}`")
     print("Calibration complete!")
