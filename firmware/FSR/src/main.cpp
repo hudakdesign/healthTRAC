@@ -53,18 +53,116 @@ struct dataPoll
 // Globals:
 static QueueHandle_t pollQueue;
 
-String header; // variable to store http request
+String header; // http request header
 unsigned long currentTime = millis();
 unsigned long previousTime = 0;
 
-// Declaring utility functions:
-int getSyntheticSensorValue(int, int);
-void setMuxChannel(int);
-int getMuxOutput(int, int);
-int getKBit(int, int);
-long long getNtpTimestampMs();
-void setupTime();
-dataPoll getDenoisedDataPoll();
+// Utility functions
+// extracts the k'th bit from n
+int getKBit(int n, int k)
+{
+  // Serial.println("3");
+  int mask = 1 << k;
+  int masked_n = n & mask;
+  return masked_n >> k;
+}
+
+// sets selection pins to tell mux which channel to provide
+void setMuxChannel(int channel)
+{
+  // Serial.println("1");
+  // convert channel number to binary (4-bits)
+  // loop through each selection pin, and assign them based on selection bit
+  for (int i = 0; i < (sizeof(SELECTION_PINS) / sizeof(int)); i++)
+  {
+    // Serial.println("2");
+    // if the i'th bit of channel is 1:
+    if (getKBit(channel, i))
+    {
+      // set the selection pin to high
+      digitalWrite(SELECTION_PINS[i], HIGH);
+    }
+    else
+    {
+      // otherwise set the selection pin to low
+      digitalWrite(SELECTION_PINS[i], LOW);
+    }
+  }
+}
+
+// gets the analog output of the mux
+int getMuxOutput(int channel, int output_pin)
+{
+  setMuxChannel(channel);
+  return analogRead(output_pin);
+}
+
+// gets the number of milliseconds since epoch
+// returns -1 if something goes wrong
+long long getNtpTimestampMs()
+{
+  long long ntpTimestampMs;
+
+  struct timeval tv;
+  if (gettimeofday(&tv, NULL) != 0)
+  {
+    Serial.println("FAILED to obtain time");
+    return -1;
+  }
+
+  ntpTimestampMs = tv.tv_sec * 1e3;   // make room for ms
+  ntpTimestampMs += tv.tv_usec / 1e3; // add ms / cut the microsecond part
+  return ntpTimestampMs;
+}
+
+// configures to use time from ntp server
+void setupTime()
+{
+  // turn on led while setup isnt yet done correctly
+  // if it doesnt turn off then something is wrong
+  digitalWrite(LED_BLUE, LOW);
+  configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);
+
+  // test that time is configured
+  struct tm tinfo;
+  if (getLocalTime(&tinfo))
+  {
+    digitalWrite(LED_BLUE, HIGH);
+  }
+}
+
+dataPoll getDenoisedDataPoll()
+{
+  dataPoll denoisedDataPoll;
+
+  // initialize the first set of values
+  for (int channel = 0; channel < NUM_FSRS; channel++)
+  {
+    denoisedDataPoll.sensorReadings[channel] = getMuxOutput(channel, MUX_OUTPUT_PIN);
+  }
+
+  // add additional values to allow for getting a very short interval average
+  for (int i = 1; i < NUM_DENOISING_POLLS; i++)
+  {
+    for (int channel = 0; channel < NUM_FSRS; channel++)
+    {
+      denoisedDataPoll.sensorReadings[channel] += getMuxOutput(channel, MUX_OUTPUT_PIN);
+    }
+  }
+
+  // divide by the amount of polls to get the average
+  for (int channel = 0; channel < NUM_FSRS; channel++)
+  {
+    denoisedDataPoll.sensorReadings[channel] = denoisedDataPoll.sensorReadings[channel] / NUM_DENOISING_POLLS;
+  }
+
+  // set timestamp
+  denoisedDataPoll.timestamp = getNtpTimestampMs();
+
+  // output the denoised datapoll
+  return denoisedDataPoll;
+}
+
 
 // Tasks:
 // Task: every 10 ms, get data from each sensor
@@ -72,14 +170,13 @@ dataPoll getDenoisedDataPoll();
 void collectSensorData(void *parameters)
 {
   TickType_t collectionLastWakeTime;
-  BaseType_t collectionWasDelayed;
 
   struct dataPoll data; // initializes struct instance for thread
 
   collectionLastWakeTime = xTaskGetTickCount();
   while (1)
   {
-    collectionWasDelayed = xTaskDelayUntil(&collectionLastWakeTime, POLL_FREQUENCY_TICKS);
+    xTaskDelayUntil(&collectionLastWakeTime, POLL_FREQUENCY_TICKS);
 
     // collect a denoised data poll
     data = getDenoisedDataPoll();
@@ -94,13 +191,8 @@ void collectSensorData(void *parameters)
     {
       digitalWrite(LED_RED, HIGH);
     }
-
-    // wait until it is time for the next poll TODO: Delete me
-    // vTaskDelay(1000 / POLL_RATE_HZ / portTICK_PERIOD_MS); // 1000 / 100: 100hz (every 10 ms)
   }
 }
-
-// Main (runs as own task with priority 1 on core 1)
 
 void setup()
 {
@@ -283,110 +375,4 @@ void loop()
 
   // when the client disconnects: turn off the led
   digitalWrite(LED_BUILTIN, LOW);
-}
-
-// Utility Functions:
-// sets selection pins to tell mux which channel to provide
-void setMuxChannel(int channel)
-{
-  // Serial.println("1");
-  // convert channel number to binary (4-bits)
-  // loop through each selection pin, and assign them based on selection bit
-  for (int i = 0; i < (sizeof(SELECTION_PINS) / sizeof(int)); i++)
-  {
-    // Serial.println("2");
-    // if the i'th bit of channel is 1:
-    if (getKBit(channel, i))
-    {
-      // set the selection pin to high
-      digitalWrite(SELECTION_PINS[i], HIGH);
-    }
-    else
-    {
-      // otherwise set the selection pin to low
-      digitalWrite(SELECTION_PINS[i], LOW);
-    }
-  }
-}
-
-// gets the analog output of the mux
-int getMuxOutput(int channel, int output_pin)
-{
-  setMuxChannel(channel);
-  return analogRead(output_pin);
-}
-
-// extracts the k'th bit from n
-int getKBit(int n, int k)
-{
-  // Serial.println("3");
-  int mask = 1 << k;
-  int masked_n = n & mask;
-  return masked_n >> k;
-}
-
-// gets the number of milliseconds since epoch
-// returns -1 if something goes wrong
-long long getNtpTimestampMs()
-{
-  long long ntpTimestampMs;
-
-  struct timeval tv;
-  if (gettimeofday(&tv, NULL) != 0)
-  {
-    Serial.println("FAILED to obtain time");
-    return -1;
-  }
-
-  ntpTimestampMs = tv.tv_sec * 1e3;   // make room for ms
-  ntpTimestampMs += tv.tv_usec / 1e3; // add ms / cut the microsecond part
-  return ntpTimestampMs;
-}
-
-// configures to use time from ntp server
-void setupTime()
-{
-  // turn on led while setup isnt yet done correctly
-  // if it doesnt turn off then something is wrong
-  digitalWrite(LED_BLUE, LOW);
-  configTime(GMT_OFFSET_SEC, DAYLIGHT_OFFSET_SEC, NTP_SERVER);
-
-  // test that time is configured
-  struct tm tinfo;
-  if (getLocalTime(&tinfo))
-  {
-    digitalWrite(LED_BLUE, HIGH);
-  }
-}
-
-dataPoll getDenoisedDataPoll()
-{
-  dataPoll denoisedDataPoll;
-
-  // initialize the first set of values
-  for (int channel = 0; channel < NUM_FSRS; channel++)
-  {
-    denoisedDataPoll.sensorReadings[channel] = getMuxOutput(channel, MUX_OUTPUT_PIN);
-  }
-
-  // add additional values to allow for getting a very short interval average
-  for (int i = 1; i < NUM_DENOISING_POLLS; i++)
-  {
-    for (int channel = 0; channel < NUM_FSRS; channel++)
-    {
-      denoisedDataPoll.sensorReadings[channel] += getMuxOutput(channel, MUX_OUTPUT_PIN);
-    }
-  }
-
-  // divide by the amount of polls to get the average
-  for (int channel = 0; channel < NUM_FSRS; channel++)
-  {
-    denoisedDataPoll.sensorReadings[channel] = denoisedDataPoll.sensorReadings[channel] / NUM_DENOISING_POLLS;
-  }
-
-  // set timestamp
-  denoisedDataPoll.timestamp = getNtpTimestampMs();
-
-  // output the denoised datapoll
-  return denoisedDataPoll;
 }
