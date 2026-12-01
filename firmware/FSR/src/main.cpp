@@ -212,7 +212,7 @@ void setup()
   }
 
   // wait to start
-  vTaskDelay(START_DELAY / portTICK_PERIOD_MS);
+  vTaskDelay(pdMS_TO_TICKS(START_DELAY));
   Serial.println();
   Serial.println("--FSR Concurrent Firmware--");
 
@@ -239,9 +239,9 @@ void setup()
   {
     // blinky and print .
     digitalWrite(LED_GREEN, LOW);
-    vTaskDelay(BLINK_RATE / portTICK_PERIOD_MS);
+    vTaskDelay(pdMS_TO_TICKS(BLINK_RATE));
     digitalWrite(LED_GREEN, HIGH);
-    vTaskDelay(BLINK_RATE / portTICK_PERIOD_MS);
+    vTaskDelay(pdMS_TO_TICKS(BLINK_RATE));
 
     Serial.print(".");
   }
@@ -285,9 +285,9 @@ void loop()
     while (WiFi.status() != WL_CONNECTED)
     {
       digitalWrite(LED_GREEN, LOW);
-      vTaskDelay(BLINK_RATE / portTICK_PERIOD_MS);
+      vTaskDelay(pdMS_TO_TICKS(BLINK_RATE));
       digitalWrite(LED_GREEN, HIGH);
-      vTaskDelay(BLINK_RATE / portTICK_PERIOD_MS);
+      vTaskDelay(pdMS_TO_TICKS(BLINK_RATE));
     }
     Serial.println();
     Serial.println("WiFi reconnected");
