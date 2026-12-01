@@ -1,7 +1,8 @@
 #include <Arduino.h>
+#include <AsyncTCP.h>
 #include <WiFi.h>
-#include <ArduinoJson.h>
-#include <StreamUtils.h>
+#include <ESPAsyncWebServer.h>
+
 #include "network_credentials.h"
 
 // Configure cores:
@@ -40,8 +41,8 @@ const char *HOSTNAME = "fsr-alpha";
 const int TIMEOUT_TIME = 2000;
 const int SERVER_PORT = 80;
 
-// declare WiFiServer
-WiFiServer server(SERVER_PORT);
+// declare server
+static AsyncWebServer server(SERVER_PORT);
 
 // Struct declaration
 struct dataPoll
@@ -70,7 +71,6 @@ int getKBit(int n, int k)
 // sets selection pins to tell mux which channel to provide
 void setMuxChannel(int channel)
 {
-  // Serial.println("1");
   // convert channel number to binary (4-bits)
   // loop through each selection pin, and assign them based on selection bit
   for (int i = 0; i < (sizeof(SELECTION_PINS) / sizeof(int)); i++)
@@ -163,7 +163,6 @@ dataPoll getDenoisedDataPoll()
   return denoisedDataPoll;
 }
 
-
 // Tasks:
 // Task: every 10 ms, get data from each sensor
 // Higher priority (this will always execute when it needs to)
@@ -201,9 +200,13 @@ void setup()
 
   // set led pin to output
   pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
   pinMode(LED_RED, OUTPUT);
+  digitalWrite(LED_RED, HIGH);
   pinMode(LED_GREEN, OUTPUT);
+  digitalWrite(LED_GREEN, HIGH);
   pinMode(LED_BLUE, OUTPUT);
+  digitalWrite(LED_BLUE, HIGH);
 
   // configure selection pins
   for (int i = 0; i < (sizeof(SELECTION_PINS) / sizeof(int)); i++)
@@ -235,6 +238,7 @@ void setup()
   WiFi.config(ipAddress, gatewayAddress, subnetMask);
 
   // wait for wifi to connect
+  Serial.print("Connecting");
   while (WiFi.status() != WL_CONNECTED)
   {
     // blinky and print .
@@ -245,10 +249,10 @@ void setup()
 
     Serial.print(".");
   }
+  Serial.println();
+  Serial.println("Connected!");
 
   // print connection details
-  Serial.println("");
-  Serial.println("WiFi connected.");
   Serial.print("IP Address: ");
   Serial.println(WiFi.localIP());
   Serial.print("Hostname: ");
@@ -256,6 +260,63 @@ void setup()
 
   // configure ntp
   setupTime();
+
+  // configure route for webserver
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
+            {
+              static struct dataPoll newData;
+
+              // turns on indicator light while responding
+              digitalWrite(LED_BUILTIN, HIGH);
+
+              // creates json object
+              AsyncJsonResponse *response = new AsyncJsonResponse();
+              JsonObject root = response->getRoot().to<JsonObject>();
+
+              // allows validating correct subsystem is connected / correct firmware
+              root["subsystemType"] = "FSR";
+
+              // stores different poll values
+              JsonObject dataPolls = root["dataPolls"].to<JsonObject>();
+
+              // creates arrays for each set of poll values
+              JsonArray timestamps = dataPolls["timestamps"].to<JsonArray>();
+              JsonArray fsr0 = dataPolls["fsr0"].to<JsonArray>();
+              JsonArray fsr1 = dataPolls["fsr1"].to<JsonArray>();
+              JsonArray fsr2 = dataPolls["fsr2"].to<JsonArray>();
+              JsonArray fsr3 = dataPolls["fsr3"].to<JsonArray>();
+              JsonArray fsr4 = dataPolls["fsr4"].to<JsonArray>();
+              JsonArray fsr5 = dataPolls["fsr5"].to<JsonArray>();
+              JsonArray fsr6 = dataPolls["fsr6"].to<JsonArray>();
+              JsonArray fsr7 = dataPolls["fsr7"].to<JsonArray>();
+
+              // fill it with data from the queue
+              int counter = 0;
+              while ((xQueueReceive(pollQueue, (void *)&newData, 0) == pdTRUE) && counter < POLL_QUEUE_LEN)
+              { // while an item is successfully received and less than set amount of entries are stored
+                // add them to the json arrays
+                timestamps.add(newData.timestamp);
+                fsr0.add(newData.sensorReadings[0]);
+                fsr1.add(newData.sensorReadings[1]);
+                fsr2.add(newData.sensorReadings[2]);
+                fsr3.add(newData.sensorReadings[3]);
+                fsr4.add(newData.sensorReadings[4]);
+                fsr5.add(newData.sensorReadings[5]);
+                fsr6.add(newData.sensorReadings[6]);
+                fsr7.add(newData.sensorReadings[7]);
+
+                counter++;
+              }
+
+              // add send timestamp
+              root["timeSent"] = getNtpTimestampMs();
+              
+              // send response
+              response->setLength();
+              request->send(response);
+
+              // turns off led when done responding
+              digitalWrite(LED_BUILTIN, LOW); });
 
   server.begin(); // start webserver
 
@@ -269,110 +330,29 @@ void setup()
                           PRO_CPU);
 }
 
-// This loop will handle the webserver sending information from the queue
 void loop()
 {
-  static struct dataPoll newData;
-
   // check if wifi is down
   // if it is then reconnect
   if (WiFi.status() != WL_CONNECTED)
   {
-    Serial.print("WIFI DISCONNECTED: RECONNECTING");
+    Serial.println("WIFI DISCONNECTED: RECONNECTING");
+
     WiFi.disconnect();
     WiFi.reconnect();
     // wait until wifi is reconnected
+    Serial.print("WiFi reconnecting");
     while (WiFi.status() != WL_CONNECTED)
     {
       digitalWrite(LED_GREEN, LOW);
       vTaskDelay(pdMS_TO_TICKS(BLINK_RATE));
       digitalWrite(LED_GREEN, HIGH);
       vTaskDelay(pdMS_TO_TICKS(BLINK_RATE));
+      Serial.print(".");
     }
     Serial.println();
-    Serial.println("WiFi reconnected");
+    Serial.println("WiFi reconnected!");
   }
 
-  // wait for incoming connection
-  WiFiClient client = server.accept();
-
-  if (!client)
-  {
-    return;
-  }
-
-  Serial.println("New client");
-
-  // when a new client connects: turn led on
-  digitalWrite(LED_BUILTIN, HIGH);
-
-  // read the request (ignore contents)
-  while (client.available())
-  {
-    client.read();
-  }
-
-  // NOTE: only fill up to certain point to avoid memory leak
-  // allocate temporary json document
-  JsonDocument doc;
-
-  // adding subsystem type to allow additional validation that the correct
-  // subsystem is being accessed
-  doc["subsystemType"] = "FSR";
-
-  // create object for storing different poll values
-  JsonObject dataPolls = doc["dataPolls"].to<JsonObject>();
-
-  // creates arrays for each set of poll values
-  JsonArray timestamps = dataPolls["timestamps"].to<JsonArray>();
-  JsonArray fsr0 = dataPolls["fsr0"].to<JsonArray>();
-  JsonArray fsr1 = dataPolls["fsr1"].to<JsonArray>();
-  JsonArray fsr2 = dataPolls["fsr2"].to<JsonArray>();
-  JsonArray fsr3 = dataPolls["fsr3"].to<JsonArray>();
-  JsonArray fsr4 = dataPolls["fsr4"].to<JsonArray>();
-  JsonArray fsr5 = dataPolls["fsr5"].to<JsonArray>();
-  JsonArray fsr6 = dataPolls["fsr6"].to<JsonArray>();
-  JsonArray fsr7 = dataPolls["fsr7"].to<JsonArray>();
-
-  // lastly add the timestamp for when this is being sent
-  doc["timeSent"] = getNtpTimestampMs();
-  ;
-
-  // // read in values from the queue
-  // // append them to their corresponding json arrays
-  // // increment the counter to avoid potential memory leak
-  int counter = 0;
-  while ((xQueueReceive(pollQueue, (void *)&newData, 0) == pdTRUE) && counter < POLL_QUEUE_LEN)
-  { // while an item is successfully received and less than set amount of entries are stored
-    // add them to the json arrays
-    timestamps.add(newData.timestamp);
-    fsr0.add(newData.sensorReadings[0]);
-    fsr1.add(newData.sensorReadings[1]);
-    fsr2.add(newData.sensorReadings[2]);
-    fsr3.add(newData.sensorReadings[3]);
-    fsr4.add(newData.sensorReadings[4]);
-    fsr5.add(newData.sensorReadings[5]);
-    fsr6.add(newData.sensorReadings[6]);
-    fsr7.add(newData.sensorReadings[7]);
-
-    counter++;
-  }
-
-  // Write response headers
-  client.println("HTTP/1.0 200 OK");
-  client.println("Content-Type: application/json");
-  client.println("Connection: close");
-  client.print("Content-Length: ");
-  client.println(measureJson(doc));
-  client.println();
-
-  // Write buffered doc
-  WriteBufferingStream bufferedWiFiClient(client, BUFFER_STREAM_SIZE);
-  serializeJson(doc, bufferedWiFiClient);
-  bufferedWiFiClient.flush();
-
-  client.stop();
-
-  // when the client disconnects: turn off the led
-  digitalWrite(LED_BUILTIN, LOW);
+  vTaskDelay(pdMS_TO_TICKS(1000));
 }
