@@ -28,7 +28,7 @@ const long GMT_OFFSET_SEC = 0;
 const int DAYLIGHT_OFFSET_SEC = 3600;
 const bool ENABLE_NTP = false;
 
-// syncronization
+// synchronization
 const int MUTEX_TIMEOUT = 5000; // ms
 
 // Globals
@@ -147,7 +147,6 @@ void notifyCB(NimBLERemoteCharacteristic *pRemoteCharacteristic, uint8_t *pData,
   {
     Serial.printf("ERROR: Incorrect number of bytes in notification (expected: 16; actual: %d)", length);
   }
-  // DataPoll incomingDataPoll(pData);
 }
 
 /** Handles the provisioning of clients and connects / interfaces with the server */
