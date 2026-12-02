@@ -1,6 +1,7 @@
 """Module containing classes for interfacing with all sensor subsystems in healthTRAC"""
 
 # Imports:
+import json
 import sqlite3
 import subprocess
 import threading
@@ -62,6 +63,7 @@ class SensorSubsystem:
         self.is_connected = False
         self.last_receive_time = 0
         self.notes = notes
+        self.schema = None
 
     def _poll_subsystem(self, port=80) -> dict | None:
         """Request data from `subsystem_url` and return it as a dict
@@ -94,9 +96,16 @@ class SensorSubsystem:
         self.is_connected = True
         return response.json()
 
-    def _validate_response(self, response, schema) -> bool:
+    # def _load_schema(schema_path) -> dict:
+    #     """Loads json schema from json file at specified file path"""
+    #     with open(schema_path, "r") as f:
+    #         schema = json.load(f)
+
+    def _validate_response(self, response) -> bool:
+        """Validates subsystem response against corresponding json schema"""
+
         try:
-            jsonschema.validate(instance=response, schema=schema)
+            jsonschema.validate(instance=response, schema=self.schema)
             return True
         except jsonschema.ValidationError:
             return False
@@ -207,8 +216,11 @@ class SensorSubsystem:
         if not response:
             return
 
-        # TODO: Add validation step for incoming data
-        # self._validate_response(response)
+        # check if data matches schema, log a warning and return if it doesnt
+        if not self._validate_response(response):
+            print(f"Warning: invalid response from {self.subsystem_url}")
+            return
+
 
         poll_df = self._process_response(response)
 
@@ -293,6 +305,10 @@ class MicrophoneArray(SensorSubsystem):
         self.recording = False
         self.recording_lock = threading.Lock()
 
+        # load schema from corresponding file
+        with open("schemas/mic.json", "r") as f:
+            self.schema = json.load(f)
+
     def _poll_subsystem(self, port=8080):
         return super()._poll_subsystem(port)
 
@@ -327,6 +343,13 @@ class ForceSensitiveResistor(SensorSubsystem):
             this is set if the request succeeds or not.
     """
 
+    def __init__(self, database_name, subsystem_url, notes):
+        super().__init__(database_name, subsystem_url, notes)
+
+        # load schema from corresponding file
+        with open("schemas/fsr.json", "r") as f:
+            self.schema = json.load(f)
+
     def get_subsystem_type(self) -> str:
         """Returns the subsystem type"""
 
@@ -357,6 +380,10 @@ class InertialMeasurementUnit(SensorSubsystem):
         self.peripheral_data_lock = threading.Lock()
         self.peripheral_last_connect_time_ms = None
         self.peripheral_signal_strength_dbm = None
+
+        # load schema from corresponding file
+        with open("schemas/imu.json", "r") as f:
+            self.schema = json.load(f)
 
     def _process_response(self, response) -> pd.DataFrame | None:
         incoming_datapolls = super()._process_response(response)
