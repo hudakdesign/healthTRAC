@@ -33,6 +33,7 @@ static const int BLINK_RATE = 250;
 static const char *NTP_SERVER = GATEWAY_ADDRESS;
 static const long GMT_OFFSET_SEC = 0;
 static const int DAYLIGHT_OFFSET_SEC = 3600;
+static const bool NTP_ENABLED = false;
 
 // network hostname
 const char *HOSTNAME = "fsr-alpha";
@@ -101,6 +102,10 @@ int getMuxOutput(int channel, int output_pin)
 // returns -1 if something goes wrong
 long long getNtpTimestampMs()
 {
+  if (!NTP_ENABLED) {
+    return millis();
+  }
+
   long long ntpTimestampMs;
 
   struct timeval tv;
@@ -258,13 +263,16 @@ void setup()
   Serial.print("Hostname: ");
   Serial.println(WiFi.getHostname());
 
-  // configure ntp
-  setupTime();
+  // configure ntp if ntp is enabled
+  if (NTP_ENABLED)
+  {
+    setupTime();
+  }
 
   // configure route for webserver
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
             {
-              static struct dataPoll newData;
+              struct dataPoll newData;
 
               // turns on indicator light while responding
               digitalWrite(LED_BUILTIN, HIGH);
