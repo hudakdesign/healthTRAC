@@ -1,11 +1,12 @@
 // BLE Boilerplate comes from NimBLE_Client Demo by: H2zero
 
 #include <Arduino.h>
+#include <AsyncTCP.h>
 #include <NimBLEDevice.h>
 #include <WiFi.h>
-#include <ArduinoJson.h>
-#include <StreamUtils.h>
+#include <ESPAsyncWebServer.h>
 #include <DataPoll.h>
+
 #include "network_credentials.h"
 
 // Constants
@@ -20,12 +21,12 @@ const char *HOSTNAME = "imu-alpha";
 const int BLINK_RATE = 500;
 const int POLL_QUEUE_LEN = 1000;
 const int SERVER_PORT = 80;
-const int BUFFER_STREAM_SIZE = 1024;
 
 // ntp
 const char *NTP_SERVER = GATEWAY_ADDRESS;
 const long GMT_OFFSET_SEC = 0;
 const int DAYLIGHT_OFFSET_SEC = 3600;
+const bool ENABLE_NTP = false;
 
 // syncronization
 const int MUTEX_TIMEOUT = 5000; // ms
@@ -43,12 +44,17 @@ static int64_t lastConnectTimeMs = 0; // the last time that the peripheral was c
 static QueueHandle_t pollQueue;
 
 // used for managing webserver
-WiFiServer server(SERVER_PORT);
+AsyncWebServer server(SERVER_PORT);
 
 // gets the number of milliseconds since epoch
 // returns -1 if something goes wrong
 long long getNtpTimestampMs()
 {
+  if (!ENABLE_NTP)
+  {
+    return millis();
+  }
+
   long long ntpTimestampMs;
 
   struct timeval tv;
@@ -279,10 +285,16 @@ void setupTime()
 void setup()
 {
   Serial.begin(115200);
+
+  // set led pin to output
   pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
   pinMode(LED_RED, OUTPUT);
+  digitalWrite(LED_RED, HIGH);
   pinMode(LED_GREEN, OUTPUT);
+  digitalWrite(LED_GREEN, HIGH);
   pinMode(LED_BLUE, OUTPUT);
+  digitalWrite(LED_BLUE, HIGH);
 
   Serial.printf("Starting NimBLE Client\n");
 
@@ -347,18 +359,77 @@ void setup()
   Serial.print("Hostname: ");
   Serial.println(WiFi.getHostname());
 
-  // configure ntp
-  setupTime();
+  // configure ntp if ntp enabled
+  if (ENABLE_NTP)
+  {
+    setupTime();
+  }
 
-  // start up the webserver
-  server.begin();
+  // set up webserver
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
+            {
+              struct DataPoll currDataPoll(0, 0, 0, 0, 0);
+
+              // turns on indicator light while responding
+              digitalWrite(LED_BUILTIN, HIGH);
+
+              // creates json object
+              AsyncJsonResponse *response = new AsyncJsonResponse();
+              JsonObject root = response->getRoot().to<JsonObject>();
+
+              // allows validating correct subsystem is connected / correct firmware
+              root["subsystemType"] = "IMU";
+
+              // stores different poll values
+              JsonObject dataPolls = root["dataPolls"].to<JsonObject>();
+
+              // creates arrays for each set of poll values
+              JsonArray timestamps = dataPolls["timestamps"].to<JsonArray>();
+              JsonArray accelX = dataPolls["accelX"].to<JsonArray>();
+              JsonArray accelY = dataPolls["accelY"].to<JsonArray>();
+              JsonArray accelZ = dataPolls["accelZ"].to<JsonArray>();
+              JsonArray batteryAdc = dataPolls["batteryAdc"].to<JsonArray>(); 
+            
+              // fill it with data from the queue
+              int counter = 0;
+              while ((xQueueReceive(pollQueue, (void *)&currDataPoll, 0) == pdTRUE) && counter < POLL_QUEUE_LEN)
+              { // while an item is successfully received and less than set amount of entries are stored
+                // add them to the json arrays
+                timestamps.add(currDataPoll.data.timestamp);
+                accelX.add(currDataPoll.data.accelX);
+                accelY.add(currDataPoll.data.accelY);
+                accelZ.add(currDataPoll.data.accelZ);
+                batteryAdc.add(currDataPoll.data.batteryAdc);
+
+                counter++;
+              }
+
+              // turn off queue full led (prevents it being stuck on while imu sleeps)
+              digitalWrite(LED_RED, HIGH);
+
+              // add peripheral information
+              xSemaphoreTake(lastConnectTimeMsMutex, MUTEX_TIMEOUT);
+              root["lastConnectTimeMs"] = lastConnectTimeMs;
+              xSemaphoreGive(lastConnectTimeMsMutex);
+
+              // TODO: either remove or add functionality to this placeholder
+              root["signalStrengthDbm"] = 0;
+
+              // add send timestamp
+              root["timeSent"] = getNtpTimestampMs();
+              
+              // send response
+              response->setLength();
+              request->send(response);
+
+              // turns off led when done responding
+              digitalWrite(LED_BUILTIN, LOW); });
+
+  server.begin(); // start webserver
 }
 
 void loop()
 {
-  /** Loop here until we find a device we want to connect to */
-  static DataPoll currDataPoll(0, 0, 0, 0, 0);
-
   // check if wifi is down
   // if it is then reconnect
   if (WiFi.status() != WL_CONNECTED)
@@ -380,7 +451,7 @@ void loop()
     Serial.println("WiFi reconnected");
   }
 
-  // Manage bluetooth:
+  // manage bluetooth:
   if (doConnect)
   {
     doConnect = false;
@@ -395,84 +466,5 @@ void loop()
     }
 
     NimBLEDevice::getScan()->start(scanTimeMs, false, true);
-  }
-
-  // Manage webserver
-  WiFiClient wifiClient = server.accept();
-
-  // if a client connects then prepare and send a response
-  if (wifiClient)
-  {
-
-    Serial.println("New client");
-
-    // When a new client connects: turn led on
-    digitalWrite(LED_BUILTIN, HIGH);
-
-    while (wifiClient.available())
-    {
-      wifiClient.read();
-    }
-
-    // Create and format json document for sending values
-    JsonDocument doc;
-
-    doc["subsystemType"] = "IMU";
-
-    JsonObject dataPolls = doc["dataPolls"].to<JsonObject>();
-
-    JsonArray timestamps = dataPolls["timestamps"].to<JsonArray>();
-
-    // add each accel value
-    JsonArray accelX = dataPolls["accelX"].to<JsonArray>();
-    JsonArray accelY = dataPolls["accelY"].to<JsonArray>();
-    JsonArray accelZ = dataPolls["accelZ"].to<JsonArray>();
-    JsonArray batteryAdc = dataPolls["batteryAdc"].to<JsonArray>();
-
-    // add peripheral information
-    xSemaphoreTake(lastConnectTimeMsMutex, MUTEX_TIMEOUT);
-    doc["lastConnectTimeMs"] = lastConnectTimeMs;
-    xSemaphoreGive(lastConnectTimeMsMutex);
-
-    doc["signalStrengthDbm"] = 0; // TODO: replace this placeholder with a real value
-
-    // lastly add the timestamp for when this is being sent
-    doc["timeSent"] = getNtpTimestampMs();
-
-    // read in values from the queue
-    // append them to their corresponding json arrays
-    // increment the counter to avoid potential memory leak
-    int counter = 0;
-    while ((xQueueReceive(pollQueue, (void *)&currDataPoll, 0) == pdTRUE) && counter < POLL_QUEUE_LEN)
-    {
-      timestamps.add(currDataPoll.data.timestamp);
-      accelX.add(currDataPoll.data.accelX);
-      accelY.add(currDataPoll.data.accelY);
-      accelZ.add(currDataPoll.data.accelZ);
-      batteryAdc.add(currDataPoll.data.batteryAdc);
-
-      // set queue full led to off (this prevents led from staying on after imu sleeps and notify callbacks stop coming)
-      digitalWrite(LED_RED, HIGH);
-
-      counter++;
-    }
-
-    // Write response headers
-    wifiClient.println("HTTP/1.0 200 OK");
-    wifiClient.println("Content-Type: application/json");
-    wifiClient.println("Connection: close");
-    wifiClient.print("Content-Length: ");
-    wifiClient.println(measureJson(doc));
-    wifiClient.println();
-
-    // Write buffered doc
-    WriteBufferingStream bufferedWiFiClient(wifiClient, BUFFER_STREAM_SIZE);
-    serializeJson(doc, bufferedWiFiClient);
-    bufferedWiFiClient.flush();
-
-    wifiClient.stop();
-
-    // when the client disconnects: turn off the led
-    digitalWrite(LED_BUILTIN, LOW);
   }
 }
