@@ -27,24 +27,24 @@
                     }
                 },
                 "accelX": {
-                    "description": "Raw values for the acceleration, requires conversion to make sense",
+                    "description": "Acceleration values in g's",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "number"
                     }
                 },
                 "accelY": {
-                    "description": "Raw values for the acceleration, requires conversion to make sense",
+                    "description": "Acceleration values in g's",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "number"
                     }
                 },
                 "accelZ": {
-                    "description": "Raw values for the acceleration, requires conversion to make sense",
+                    "description": "Acceleration values in g's",
                     "type": "array",
                     "items": {
-                        "type": "integer"
+                        "type": "number"
                     }
                 },
                 "batteryAdc": {
