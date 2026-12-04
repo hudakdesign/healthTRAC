@@ -69,6 +69,15 @@ long long getNtpTimestampMs()
   return ntpTimestampMs;
 }
 
+// calculates acceleration value in g's from raw acceleration value
+// normally is implemented on board w/ IMU, but calculation is done later
+// to allow for easy BLE transmission
+float calcAccel(int16_t rawAccel) {
+  int defaultAccelRange = 16;
+  float accelG = (float)rawAccel * 0.061 * (defaultAccelRange >> 1) / 1000;
+  return accelG;
+}
+
 /** Define a class to handle the callbacks when scan events are received */
 class ScanCallbacks : public NimBLEScanCallbacks
 {
@@ -126,9 +135,9 @@ void notifyCB(NimBLERemoteCharacteristic *pRemoteCharacteristic, uint8_t *pData,
 
     Serial.println();
     Serial.printf(">timestamp: %d|t\n", incomingDataPoll.data.timestamp);
-    Serial.printf(">accelX: %d\n", incomingDataPoll.data.accelX);
-    Serial.printf(">accelY: %d\n", incomingDataPoll.data.accelY);
-    Serial.printf(">accelZ: %d\n", incomingDataPoll.data.accelZ);
+    Serial.printf(">accelX: %f\n", calcAccel(incomingDataPoll.data.accelX));
+    Serial.printf(">accelY: %f\n", calcAccel(incomingDataPoll.data.accelY));
+    Serial.printf(">accelZ: %f\n", calcAccel(incomingDataPoll.data.accelZ));
     Serial.printf(">batteryAdc: %d|t\n", incomingDataPoll.data.batteryAdc);
 
     // send object to the queue for being shared with the webserver
@@ -395,9 +404,9 @@ void setup()
               { // while an item is successfully received and less than set amount of entries are stored
                 // add them to the json arrays
                 timestamps.add(currDataPoll.data.timestamp);
-                accelX.add(currDataPoll.data.accelX);
-                accelY.add(currDataPoll.data.accelY);
-                accelZ.add(currDataPoll.data.accelZ);
+                accelX.add(calcAccel(currDataPoll.data.accelX));
+                accelY.add(calcAccel(currDataPoll.data.accelY));
+                accelZ.add(calcAccel(currDataPoll.data.accelZ));
                 batteryAdc.add(currDataPoll.data.batteryAdc);
 
                 counter++;
