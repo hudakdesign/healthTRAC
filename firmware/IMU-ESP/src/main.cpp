@@ -111,7 +111,7 @@ void notifyCB(NimBLERemoteCharacteristic *pRemoteCharacteristic, uint8_t *pData,
 
   // if the right amount of bytes were sent then decode the message
   // otherwise print an error message
-  if (length == 16)
+  if (length == sizeof(DataPoll))
   {
     // Decode bytes in pData
     DataPoll incomingDataPoll(pData);
@@ -145,7 +145,7 @@ void notifyCB(NimBLERemoteCharacteristic *pRemoteCharacteristic, uint8_t *pData,
   }
   else
   {
-    Serial.printf("ERROR: Incorrect number of bytes in notification (expected: 16; actual: %d)", length);
+    Serial.printf("ERROR: Incorrect number of bytes in notification (expected: %d; actual: %d)", sizeof(DataPoll), length);
   }
 }
 
