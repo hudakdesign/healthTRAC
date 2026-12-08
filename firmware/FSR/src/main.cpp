@@ -19,8 +19,8 @@ static const int NUM_CHANNELS = 16;
 static const int NUM_FSRS = 8;
 static const int POLL_RATE_HZ = 100;                                               // 100 hz
 static const TickType_t POLL_FREQUENCY_TICKS = pdMS_TO_TICKS(1000 / POLL_RATE_HZ); // ticks between polls
-static const int POLL_SECONDS_STORED = 10;                                         // store up to 10 seconds of polls
-static const int POLL_QUEUE_LEN = POLL_RATE_HZ * POLL_SECONDS_STORED;              // stores 10 seconds of polls at 100 hz
+static const int POLL_SECONDS_STORED = 5;                                          // store up to 5 seconds of polls
+static const int POLL_QUEUE_LEN = POLL_RATE_HZ * POLL_SECONDS_STORED;              // stores 5 seconds of polls at 100 hz
 static const int NUM_DENOISING_POLLS = 10;
 
 static const int PRODUCER_THREAD_STACK_SIZE = 2048;
@@ -102,7 +102,8 @@ int getMuxOutput(int channel, int output_pin)
 // returns -1 if something goes wrong
 long long getNtpTimestampMs()
 {
-  if (!NTP_ENABLED) {
+  if (!NTP_ENABLED)
+  {
     return millis();
   }
 
@@ -362,5 +363,9 @@ void loop()
     Serial.println("WiFi reconnected!");
   }
 
-  vTaskDelay(pdMS_TO_TICKS(1000));
+  // print remaining memory
+  Serial.print(">remainingMemory:");
+  Serial.println(ESP.getFreeHeap());
+
+  vTaskDelay(pdMS_TO_TICKS(100));
 }
