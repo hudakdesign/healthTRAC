@@ -20,7 +20,7 @@ read static_host_address
 echo "Enter hotspot password"
 read hotspot_password
 
-echo "Static IP address: $static_network_address$static_host_address"
+echo "Static IP address: $static_network_address.$static_host_address"
 echo "Hotspot password: $hotspot_password"
 sleep 1
 
@@ -57,7 +57,7 @@ sudo nmcli --wait 0 device wifi connect $SSID password $hotpot_password
 
 # set up static ip
 echo "Configuring static IP"
-sudo nmcli con mod $CON_NAME ipv4.method manual ipv4.addr "$STATIC_IP_ADDRESS"
+sudo nmcli con mod $CON_NAME ipv4.method manual ipv4.addr $STATIC_NETWORK_ADDRESS.$static_host_address
 
 echo "Setting up systemd service"
 sudo cp /home/healthtrac/healthTRAC/setup/healthtrac_satellite.service /lib/systemd/system/healthtrac_satellite.service
