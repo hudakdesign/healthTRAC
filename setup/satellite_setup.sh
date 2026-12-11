@@ -20,7 +20,7 @@ read static_host_address
 echo "Enter hotspot password"
 read hotspot_password
 
-echo "Static IP address: $static_network_address.$static_host_address"
+echo "Static IP address: $STATIC_NETWORK_ADDRESS.$static_host_address"
 echo "Hotspot password: $hotspot_password"
 sleep 1
 
