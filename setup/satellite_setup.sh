@@ -3,7 +3,8 @@
 # Constants
 SSID="netplan-wlan0-HealthTRAC-Hub"
 CON_NAME=$SSID
-STATIC_IP_ADDRESS="10.10.1.103"
+STATIC_NETWORK_ADDRESS="10.10.1"
+$static_host_address
 $hotpot_password
 
 # set directory
@@ -11,9 +12,15 @@ cd ~/
 
 echo "HealthTRAC Satellite Setup"
 
+# enter host address
+echo "Enter host address (2-253)"
+read static_host_address
+
 # enter password for hotspot
 echo "Enter hotspot password"
 read hotspot_password
+
+echo "Static IP address: $static_network_address$static_host_address"
 echo "Hotspot password: $hotspot_password"
 sleep 1
 
