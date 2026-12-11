@@ -1,13 +1,21 @@
 #!/bin/bash
 
 # Constants
-NETWORK_NAME="netplan-wlan0-HealthTRAC-Hub"
-STATIC_IP_ADDRESS="10.42.0.103/24"
+SSID="netplan-wlan0-HealthTRAC-Hub"
+CON_NAME=$SSID
+STATIC_IP_ADDRESS="10.10.1.103"
+$hotpot_password
 
 # set directory
 cd ~/
 
 echo "HealthTRAC Satellite Setup"
+
+# enter password for hotspot
+echo "Enter hotspot password"
+read hotspot_password
+echo "Hotspot password: $hotspot_password"
+sleep 1
 
 # run updates
 echo "Updating APT packages"
@@ -30,18 +38,19 @@ cd healthTRAC
 git fetch origin development
 git checkout development
 
-# # create python env
-# echo "Creating python environment"
-# python -m venv .venv
-# source .venv/bin/activate
+# sync uv packages (before switching to the isolated network)
+echo "Syncing packages"
+uv sync
 
-# # install pip reqs
-# echo "Installing required PIP packages"
-# pip install flask soundfile sounddevice requests
+# connect to wifi
+echo "Connecting to WiFi"
+sudo nmcli device wifi rescan
+sleep 1
+sudo nmcli --wait 0 device wifi connect $SSID password $hotpot_password
 
-# # set up static ip
-# echo "Configuring static IP"
-# sudo nmcli con mod $NETWORK_NAME ipv4.method manual ipv4.addr "$STATIC_IP_ADDRESS"
+# set up static ip
+echo "Configuring static IP"
+sudo nmcli con mod $CON_NAME ipv4.method manual ipv4.addr "$STATIC_IP_ADDRESS"
 
 echo "Setting up systemd service"
 sudo cp /home/healthtrac/healthTRAC/setup/healthtrac_satellite.service /lib/systemd/system/healthtrac_satellite.service
