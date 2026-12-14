@@ -9,6 +9,9 @@
             "type": "integer",
             "exclusiveMinimum": 0
         },
+        "isRecording": {
+            "type": "boolean"
+        },
         "dataPolls": {
             "type": "object",
             "properties": {
@@ -20,42 +23,57 @@
                     }
                 },
                 "channel0": {
-                    "type":"array",
+                    "type": "array",
                     "items": {
-                        "type":"number"
+                        "type": "number"
                     }
                 },
                 "channel1": {
-                    "type":"array",
+                    "type": "array",
                     "items": {
-                        "type":"number"
+                        "type": "number"
                     }
                 },
                 "channel2": {
-                    "type":"array",
+                    "type": "array",
                     "items": {
-                        "type":"number"
+                        "type": "number"
                     }
                 },
                 "channel3": {
-                    "type":"array",
+                    "type": "array",
                     "items": {
-                        "type":"number"
+                        "type": "number"
                     }
-                },"channel4": {
-                    "type":"array",
+                },
+                "channel4": {
+                    "type": "array",
                     "items": {
-                        "type":"number"
+                        "type": "number"
                     }
-                },"channel5": {
-                    "type":"array",
+                },
+                "channel5": {
+                    "type": "array",
                     "items": {
-                        "type":"number"
+                        "type": "number"
                     }
                 }
             },
-            "required": ["timestamps", "channel0", "channel1", "channel2", "channel3", "channel4", "channel5"]
+            "required": [
+                "timestamps",
+                "channel0",
+                "channel1",
+                "channel2",
+                "channel3",
+                "channel4",
+                "channel5"
+            ]
         }
     },
-    "required": ["subsystemType", "timeSent", "dataPolls"]
+    "required": [
+        "subsystemType",
+        "timeSent",
+        "dataPolls",
+        "isRecording"
+    ]
 }
