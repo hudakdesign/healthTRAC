@@ -24,6 +24,7 @@ echo "Installing uv"
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
 echo "Setting up NTP server"
+# TODO: Update the network address for use on the hotspot
 echo "allow 10.42.0" | sudo tee -a /etc/chrony/chrony.conf
 sudo systemctl restart chronyd.service
 
@@ -55,8 +56,8 @@ CON_NAME=$SSID
 sudo nmcli device wifi hotspot ifname $INTERFACE_NAME con-name $CON_NAME ssid $SSID password $hotspot_password
 sudo nmcli con mod $CON_NAME 802-11-wireless-security.proto rsn
 sudo nmcli con mod $CON_NAME 802-11-wireless-security.pmf disable
-sudo nmcli con mod $CON_NAME ipv4.method manual
-sudo nmcli con mod $CON_NAME ipv4.addresses "10.10.1.1/24"
+# sudo nmcli con mod $CON_NAME ipv4.method manual
+# sudo nmcli con mod $CON_NAME ipv4.addresses "10.10.1.1/24"
 sudo nmcli con mod $CON_NAME autoconnect yes
 sudo nmcli con down $CON_NAME
 sudo nmcli con up $CON_NAME
