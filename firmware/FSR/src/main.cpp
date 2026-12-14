@@ -336,7 +336,7 @@ void setup()
                           NULL,
                           2, // priority 2 to make sure it is running on time
                           NULL,
-                          PRO_CPU);
+                          APP_CPU);
 }
 
 void loop()
