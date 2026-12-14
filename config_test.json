@@ -12,29 +12,29 @@
     "fsr-alpha": {
       "type": "fsr",
       "numSensors": 8,
-      "notes": "Left arm rest",
+      "notes": "Blue arm rest",
       "address": "10.42.0.100"
     },
     "fsr-beta": {
       "type": "fsr",
       "numSensors": 8,
-      "notes": "Right arm rest",
+      "notes": "Gray arm rest",
       "address": "10.42.0.101"
     },
     "imu-alpha": {
       "type": "imu",
-      "notes": "",
+      "notes": "In the CBI",
       "address": "10.42.0.102"
     },
     "mic-alpha": {
       "type": "mic",
-      "notes": "Kitchen table",
-      "address": "10.42.0.103"
+      "notes": "In the CBI",
+      "address": "10.42.0.124"
     },
     "mic-beta": {
       "type": "mic",
-      "notes": "TV Room",
-      "address": "10.42.0.104"
+      "notes": "In the CBI",
+      "address": "10.42.0.127"
     }
   }
 }
