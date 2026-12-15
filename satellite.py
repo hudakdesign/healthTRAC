@@ -170,7 +170,7 @@ def diagnostics_api_server() -> None:
 
         # new response format
         response_dict = {
-            "subsytemType": "MIC",
+            "subsystemType": "MIC",
             "dataPolls": {
                 "timestamps": [],
             },
