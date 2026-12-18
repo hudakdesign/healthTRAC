@@ -123,7 +123,7 @@ class SensorSubsystem:
             self.con = sqlite3.connect(f"data/{self.database_name}.db")
 
         df_to_save = poll_df.copy()
-        df_to_save.insert(0, "receiveTime", self.last_receive_time // 1e6)  # rx time ms
+        df_to_save.insert(0, "receiveTime", int(self.last_receive_time // 1e6))  # rx time ms
         df_to_save.to_sql(name="data_polls", con=self.con, if_exists="append")
 
     def _update_aggregate_data(self) -> None:
